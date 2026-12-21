@@ -21,3 +21,10 @@ runs:
         MOD_MALWARE_SCAN_REQUIRED: 'true'
         MOD_SCANNER_SANDBOX: linux
         MOD_SCANNER_DIAGNOSTICS: self-test
+    - name: Build and verify isolated archive parser
+      shell: bash
+      run: |
+        pnpm exec esbuild scripts/archive-validator.ts --bundle --platform=node --format=cjs --target=node24 --outfile=dist/security/archive-validator.cjs
+        pnpm exec tsx scripts/check-archive-isolation.ts
+      env:
+        MOD_SCANNER_SANDBOX: linux

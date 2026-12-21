@@ -15,7 +15,7 @@ export async function cleanup(folder: string) {
   if (!target.startsWith(prefix) || path.dirname(target) !== os.tmpdir()) throw new Error('Unexpected test directory.');
   await rm(target, { recursive: true, force: true });
 }
-export async function zipFile(file: string, entries: Record<string, string> = { 'vehicles/test/info.json': '{"Name":"Test vehicle"}' }) {
+export async function zipFile(file: string, entries: Record<string, string | Buffer> = { 'vehicles/test/info.json': '{"Name":"Test vehicle"}' }) {
   const zip = new ZipFile();
   for (const [name, value] of Object.entries(entries)) zip.addBuffer(Buffer.from(value), name, { compress: false });
   zip.end(); await pipeline(zip.outputStream, createWriteStream(file));
