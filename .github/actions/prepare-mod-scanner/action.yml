@@ -10,6 +10,7 @@ runs:
         sudo apt-get install -y clamav
         sudo systemctl stop clamav-freshclam || true
         sudo freshclam
+        clamscan --version
         pnpm exec tsx scripts/check-mod-scanner.ts --signature > "$RUNNER_TEMP/razka-selftest.ndb"
         sudo install -m 0644 "$RUNNER_TEMP/razka-selftest.ndb" /var/lib/clamav/razka-selftest.ndb
     - name: Verify scanner decisions
