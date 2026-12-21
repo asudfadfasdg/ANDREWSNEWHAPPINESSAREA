@@ -20,3 +20,4 @@ runs:
         MOD_SCANNER_PATH: /usr/bin/clamscan
         MOD_MALWARE_SCAN_REQUIRED: 'true'
         MOD_SCANNER_SANDBOX: linux
+        MOD_SCANNER_DIAGNOSTICS: self-test
