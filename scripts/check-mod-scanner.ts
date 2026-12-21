@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm, chmod } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,6 +12,7 @@ if (process.argv.includes('--signature')) {
   process.stdout.write(`Razka.Scanner.SelfTest:0:*:${Buffer.from(marker).toString('hex')}\n`);
 } else {
   const folder = await mkdtemp(path.join(tmpdir(),'razka-scanner-check-'));
+  await chmod(folder,0o755);
   async function archive(name: string, contents: string) {
     const zip = new ZipFile(), file = path.join(folder,name);
     zip.addBuffer(Buffer.from('{"Name":"Scanner check"}'),'vehicles/scanner_test/info.json');
