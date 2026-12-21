@@ -7,12 +7,27 @@ on:
         required: true
         type: string
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: publish-${{ inputs.upload_id }}
   cancel-in-progress: false
 jobs:
+  scanner-check:
+    if: inputs.upload_id == 'scanner-self-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/prepare-mod-scanner
   publish:
+    if: inputs.upload_id != 'scanner-self-test'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -22,9 +37,16 @@ jobs:
           node-version: '24'
       - run: corepack enable
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Prepare and verify antivirus
+        id: antivirus
+        continue-on-error: true
+        uses: ./.github/actions/prepare-mod-scanner
       - run: pnpm exec tsx scripts/publish-mod.ts
         env:
           UPLOAD_ID: ${{ inputs.upload_id }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PROGRAM_API_ORIGIN: ${{ vars.PROGRAM_API_ORIGIN }}
           PUBLISH_CALLBACK_SECRET: ${{ secrets.PUBLISH_CALLBACK_SECRET }}
+          MOD_SCANNER_PATH: /usr/bin/clamscan
+          MOD_MALWARE_SCAN_REQUIRED: 'true'
+          MOD_SCANNER_READY: ${{ steps.antivirus.outcome == 'success' }}

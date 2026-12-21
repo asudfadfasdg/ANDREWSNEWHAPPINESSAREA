@@ -1,0 +1,20 @@
+name: Prepare and verify mod scanner
+description: Install current ClamAV definitions and verify that scans fail closed.
+runs:
+  using: composite
+  steps:
+    - name: Install antivirus and refresh definitions
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y clamav
+        sudo systemctl stop clamav-freshclam || true
+        sudo freshclam
+        pnpm exec tsx scripts/check-mod-scanner.ts --signature > "$RUNNER_TEMP/razka-selftest.ndb"
+        sudo install -m 0644 "$RUNNER_TEMP/razka-selftest.ndb" /var/lib/clamav/razka-selftest.ndb
+    - name: Verify scanner decisions
+      shell: bash
+      run: pnpm exec tsx scripts/check-mod-scanner.ts
+      env:
+        MOD_SCANNER_PATH: /usr/bin/clamscan
+        MOD_MALWARE_SCAN_REQUIRED: 'true'

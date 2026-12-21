@@ -6,6 +6,8 @@ import { pipeline } from 'node:stream/promises';
 import { fileHash } from '../desktop/installer';
 import { validateArchive } from '../server/archive';
 import { idSchema, safeFilename } from '../shared/schema';
+import { scanMalware } from '../server/malware';
+import { HubError } from '../shared/schema';
 
 const origin = new URL(process.env.PROGRAM_API_ORIGIN || '').origin;
 const uploadId = idSchema.parse(process.env.UPLOAD_ID);
@@ -53,6 +55,7 @@ async function run() {
   }
   if (bytes !== job.size || await fileHash(file) !== job.sha256) throw new Error('The assembled ZIP failed checksum verification.');
   await validateArchive(file);
+  await scanMalware(file);
   const result = await fetch(`https://uploads.github.com/repos/${repository}/releases/${job.releaseId}/assets?name=${encodeURIComponent(job.filename)}&label=${encodeURIComponent(job.filename)}`, { method: 'POST', headers: { ...authHeaders, 'content-type': 'application/zip', 'content-length': String(bytes) }, body: createReadStream(file), duplex: 'half', signal: AbortSignal.timeout(600000) } as any);
   if (!result.ok) throw new Error(`ZIP publication failed (${result.status}).`);
   const asset = await result.json() as any;
@@ -67,4 +70,4 @@ async function run() {
   }
   console.log('Published the verified ZIP with its original filename and release title.');
 }
-run().catch(async error => { await report({ status: 'failed', errorCode: 'PUBLISH_FAILED' }).catch(() => {}); console.error(error instanceof Error ? error.message : 'Publication failed.'); process.exitCode = 1; });
+run().catch(async error => { await report({ status: 'failed', errorCode: error instanceof HubError ? error.code : 'PUBLISH_FAILED' }).catch(() => {}); console.error(error instanceof HubError ? error.message : 'Publication failed. The draft was retained for review.'); process.exitCode = 1; });
