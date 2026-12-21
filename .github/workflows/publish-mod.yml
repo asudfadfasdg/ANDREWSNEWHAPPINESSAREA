@@ -26,6 +26,10 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - uses: ./.github/actions/prepare-mod-scanner
+      - name: Test encrypted recovery using synthetic data
+        run: |
+          sudo apt-get install -y age
+          pnpm exec tsx scripts/check-backup-recovery.ts
   publish:
     if: inputs.upload_id != 'scanner-self-test'
     permissions:
