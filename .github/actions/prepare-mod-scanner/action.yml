@@ -7,7 +7,7 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y clamav
+        sudo apt-get install -y clamav bubblewrap
         sudo systemctl stop clamav-freshclam || true
         sudo freshclam
         clamscan --version
@@ -19,3 +19,4 @@ runs:
       env:
         MOD_SCANNER_PATH: /usr/bin/clamscan
         MOD_MALWARE_SCAN_REQUIRED: 'true'
+        MOD_SCANNER_SANDBOX: linux
