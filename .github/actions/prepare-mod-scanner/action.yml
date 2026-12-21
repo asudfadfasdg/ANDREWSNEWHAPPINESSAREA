@@ -21,10 +21,18 @@ runs:
         MOD_MALWARE_SCAN_REQUIRED: 'true'
         MOD_SCANNER_SANDBOX: linux
         MOD_SCANNER_DIAGNOSTICS: self-test
-    - name: Build and verify isolated archive parser
+    - name: Build isolated archive parser
       shell: bash
       run: |
         pnpm exec esbuild scripts/archive-validator.ts --bundle --platform=node --format=cjs --target=node24 --outfile=dist/security/archive-validator.cjs
+        tool_directory=$(mktemp -d /tmp/razka-archive-tools.XXXXXX)
+        chmod 0755 "$tool_directory"
+        install -m 0644 dist/security/archive-validator.cjs "$tool_directory/validator.cjs"
+        install -m 0755 "$(command -v node)" "$tool_directory/node"
+        printf 'MOD_ARCHIVE_VALIDATOR_PATH=%s/validator.cjs\nMOD_ARCHIVE_NODE_PATH=%s/node\n' "$tool_directory" "$tool_directory" >> "$GITHUB_ENV"
+    - name: Verify isolated archive parser
+      shell: bash
+      run: |
         pnpm exec tsx scripts/check-archive-isolation.ts
       env:
         MOD_SCANNER_SANDBOX: linux

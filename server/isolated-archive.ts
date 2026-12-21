@@ -6,10 +6,10 @@ import {validateArchive} from './archive';
 import {isolatedScannerArguments} from './malware';
 export async function validatePublicationArchive(file:string){
   if(process.env.MOD_SCANNER_SANDBOX!=='linux')return validateArchive(file);
-  const validator=path.resolve('dist/security/archive-validator.cjs');
+  const validator=path.resolve(process.env.MOD_ARCHIVE_VALIDATOR_PATH||'dist/security/archive-validator.cjs'),node=process.env.MOD_ARCHIVE_NODE_PATH||process.execPath;
   if(process.platform!=='linux')throw new HubError('ARCHIVE_VALIDATOR_UNAVAILABLE','Archive isolation is unavailable.',503);
-  for(const name of [file,validator,process.execPath]){const info=await lstat(name).catch(()=>null);if(!info?.isFile()||info.isSymbolicLink())throw new HubError('ARCHIVE_VALIDATOR_UNAVAILABLE','The isolated archive verifier is unavailable.',503);}
-  const mounts=['--dir','/tool','--ro-bind',validator,'/tool/validator.cjs','--ro-bind',process.execPath,'/tool/node'];
+  for(const name of [file,validator,node]){const info=await lstat(name).catch(()=>null);if(!info?.isFile()||info.isSymbolicLink())throw new HubError('ARCHIVE_VALIDATOR_UNAVAILABLE','The isolated archive verifier is unavailable.',503);}
+  const mounts=['--dir','/tool','--ro-bind',validator,'/tool/validator.cjs','--ro-bind',node,'/tool/node'];
   const args=isolatedScannerArguments(file,['/tool/node','--max-old-space-size=512','/tool/validator.cjs'],mounts);
   return new Promise<{files:number;unpackedBytes:number}>((resolve,reject)=>execFile('/usr/bin/sudo',args,{timeout:600000,maxBuffer:4096,env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8'},cwd:'/tmp'},(error,stdout,stderr)=>{
     let result:any;try{result=JSON.parse(stdout);}catch{}
