@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { ZipFile } from 'yazl';
-import { scanMalware } from '../server/malware';
+import { scanMalware,isolatedScannerArguments } from '../server/malware';
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:net';
 import { HubError } from '../shared/schema';
 
 const marker = 'TEAM_RAZKA_HARMLESS_SCANNER_SELF_TEST_20261221';
@@ -20,7 +22,16 @@ if (process.argv.includes('--signature')) {
     zip.end(); await pipeline(zip.outputStream,createWriteStream(file)); return file;
   }
   try {
-    await scanMalware(await archive('clean.zip','Harmless clean test content'));
+    const clean=await archive('clean.zip','Harmless clean test content');
+    await scanMalware(clean);
+    if(process.env.MOD_SCANNER_SANDBOX==='linux'){
+      const server=createServer(socket=>socket.destroy());await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+      try{
+        const port=(server.address() as {port:number}).port;
+        const probe=`import os,socket\nassert os.getuid()==65534\nassert os.getenv('RAZKA_PRIVATE_CANARY') is None\nassert os.getenv('GITHUB_TOKEN') is None\nassert not os.path.exists('/home/runner/work')\nassert not os.path.exists('/proc/${process.pid}')\nfor f in ['/input/mod.zip','/var/lib/clamav/razka-selftest.ndb']:\n try:\n  open(f,'ab').close()\n  raise AssertionError('write succeeded')\n except OSError: pass\ns=socket.socket();s.settimeout(1)\ntry:\n s.connect(('127.0.0.1',${port}))\n raise AssertionError('host network reachable')\nexcept OSError: pass\nprint('Scanner isolation verified: unprivileged user, no publishing credentials, no host workspace, no host process access, read-only input and definitions, no host network.')`;
+        await new Promise<void>((resolve,reject)=>execFile('/usr/bin/sudo',isolatedScannerArguments(clean,['/usr/bin/python3','-I','-c',probe]),{windowsHide:true,timeout:20000,maxBuffer:32768,env:{PATH:'/usr/bin:/bin',RAZKA_PRIVATE_CANARY:'synthetic-fixture'}},(error,stdout)=>{if(error)reject(error);else{console.log(stdout.trim());resolve();}}));
+      }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));}
+    }
     const detection = await archive('detection.zip',marker);
     let blocked = false;
     try { await scanMalware(detection); } catch(error) { if(error instanceof HubError && error.code === 'ARCHIVE_QUARANTINED') blocked=true; else throw error; }
