@@ -28,3 +28,4 @@ runs:
         pnpm exec tsx scripts/check-archive-isolation.ts
       env:
         MOD_SCANNER_SANDBOX: linux
+        MOD_SCANNER_DIAGNOSTICS: self-test

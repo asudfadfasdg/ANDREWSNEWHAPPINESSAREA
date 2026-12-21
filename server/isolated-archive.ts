@@ -11,9 +11,10 @@ export async function validatePublicationArchive(file:string){
   for(const name of [file,validator,process.execPath]){const info=await lstat(name).catch(()=>null);if(!info?.isFile()||info.isSymbolicLink())throw new HubError('ARCHIVE_VALIDATOR_UNAVAILABLE','The isolated archive verifier is unavailable.',503);}
   const mounts=['--dir','/tool','--ro-bind',validator,'/tool/validator.cjs','--ro-bind',process.execPath,'/tool/node'];
   const args=isolatedScannerArguments(file,['/tool/node','--max-old-space-size=512','/tool/validator.cjs'],mounts);
-  return new Promise<{files:number;unpackedBytes:number}>((resolve,reject)=>execFile('/usr/bin/sudo',args,{timeout:600000,maxBuffer:4096,env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8'},cwd:'/tmp'},(error,stdout)=>{
+  return new Promise<{files:number;unpackedBytes:number}>((resolve,reject)=>execFile('/usr/bin/sudo',args,{timeout:600000,maxBuffer:4096,env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8'},cwd:'/tmp'},(error,stdout,stderr)=>{
     let result:any;try{result=JSON.parse(stdout);}catch{}
     if(!error&&result?.ok===true&&Number.isSafeInteger(result.files)&&Number.isSafeInteger(result.unpackedBytes))return resolve(result);
+    if(process.env.MOD_SCANNER_DIAGNOSTICS==='self-test')console.error(JSON.stringify({validatorExit:error?.code,diagnostic:String(stderr||'').slice(0,1500)}));
     if(error?.code===1&&['UNSAFE_ZIP','INVALID_ZIP','ARCHIVE_QUARANTINED'].includes(result?.code))return reject(new HubError(result.code,'The archive requires security review before publication.'));
     reject(new HubError('ARCHIVE_VALIDATOR_UNAVAILABLE','The isolated archive verifier did not complete. Publication was stopped.',503));
   }));
