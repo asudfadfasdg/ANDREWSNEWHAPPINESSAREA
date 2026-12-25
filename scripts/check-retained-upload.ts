@@ -3,7 +3,7 @@ import {ZipFile} from 'yazl';
 import {mkdir,mkdtemp,writeFile,chmod,rm,stat} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {validatePublicationArchive} from '../server/isolated-archive';
+import {allowIsolatedArchiveRead,createPublicationStagingFolder,validatePublicationArchive} from '../server/isolated-archive';
 import {scanMalware} from '../server/malware';
 const asset=process.env.TEST_ASSET_ID||'', expected=process.env.TEST_SHA256||'', repo=process.env.GITHUB_REPOSITORY||'';
 if(!/^\d+$/.test(asset)||!/^([a-f0-9]{64})$/.test(expected)||!/^[-\w.]+\/[-\w.]+$/.test(repo)||!process.env.GITHUB_TOKEN) throw new Error('Invalid diagnostic inputs');
@@ -31,7 +31,7 @@ for await(const part of zip.outputStream){chunks.push(Buffer.from(part));}
 bytes=Buffer.concat(chunks);
 }
 const old=await mkdtemp(path.join(process.env.RUNNER_TEMP||os.tmpdir(),'razka-publish-repro-'));
-const fresh=await mkdtemp(path.join(os.tmpdir(),'razka-publish-repro-'));
+const fresh=await createPublicationStagingFolder();
 async function probe(label:string,file:string){const info=await stat(file);const result=await validatePublicationArchive(file).then(()=> 'ok',e=>e.code||e.name);console.log(JSON.stringify({probe:label,mode:(info.mode&0o777).toString(8),result}));return result;}
 try{
  const original=path.join(old,'TEAMrazka.zip');await writeFile(original,bytes,{flag:'wx'});
@@ -39,7 +39,7 @@ try{
  await chmod(original,0o600);await probe('runner-temp-private-mode',original);
  await chmod(original,0o444);
  const permission=await probe('runner-temp-read-only',original);
- const candidate=path.join(fresh,'TEAMrazka.zip');await writeFile(candidate,bytes,{flag:'wx'});await chmod(candidate,0o444);
+ const candidate=path.join(fresh,'TEAMrazka.zip');await writeFile(candidate,bytes,{flag:'wx',mode:0o600});await allowIsolatedArchiveRead(fresh,candidate);
  const staged=await probe('os-temp-read-only',candidate);
  if(staged==='ok'){const scan=await scanMalware(candidate);console.log('Verified malware scan: '+scan.engine+'; exact archive: '+exact);}
  else throw new Error('The candidate archive verifier still failed');

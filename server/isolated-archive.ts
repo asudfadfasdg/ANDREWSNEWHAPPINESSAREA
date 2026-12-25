@@ -1,9 +1,20 @@
 import {execFile} from 'node:child_process';
-import {lstat} from 'node:fs/promises';
+import {chmod,lstat,mkdtemp} from 'node:fs/promises';
 import path from 'node:path';
+import os from 'node:os';
 import {HubError} from '../shared/schema';
 import {validateArchive} from './archive';
 import {isolatedScannerArguments} from './malware';
+export async function createPublicationStagingFolder(){
+  return mkdtemp(path.join(os.tmpdir(),'razka-publish-'));
+}
+export async function allowIsolatedArchiveRead(folder:string,file:string){
+  if(path.dirname(path.resolve(file))!==path.resolve(folder))throw new HubError('ARCHIVE_VALIDATOR_UNAVAILABLE','Invalid publication staging path.',503);
+  const dir=await lstat(folder),info=await lstat(file);
+  if(!dir.isDirectory()||dir.isSymbolicLink()||!info.isFile()||info.isSymbolicLink())throw new HubError('ARCHIVE_VALIDATOR_UNAVAILABLE','Invalid publication staging file.',503);
+  await chmod(file,0o444);
+  await chmod(folder,0o711);
+}
 export async function validatePublicationArchive(file:string){
   if(process.env.MOD_SCANNER_SANDBOX!=='linux')return validateArchive(file);
   const validator=path.resolve(process.env.MOD_ARCHIVE_VALIDATOR_PATH||'dist/security/archive-validator.cjs'),node=process.env.MOD_ARCHIVE_NODE_PATH||process.execPath;
