@@ -1,6 +1,15 @@
 name: Verify mod scanner
 on:
   workflow_dispatch:
+    inputs:
+      asset_id:
+        description: Retained draft asset ID for diagnostics
+        required: true
+        type: string
+      expected_sha256:
+        description: Expected archive hash
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -9,9 +18,22 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24'
       - run: corepack enable
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - uses: ./.github/actions/prepare-mod-scanner
+      - name: Validate retained draft without publishing
+        run: pnpm exec tsx scripts/check-retained-upload.ts
+        env:
+          TEST_ASSET_ID: ${{ inputs.asset_id }}
+          TEST_SHA256: ${{ inputs.expected_sha256 }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MOD_SCANNER_SANDBOX: linux
+          MOD_SCANNER_PATH: /usr/bin/clamscan
+          MOD_MALWARE_SCAN_REQUIRED: 'true'
+          MOD_SCANNER_READY: 'true'
+          MOD_SCANNER_DIAGNOSTICS: self-test
