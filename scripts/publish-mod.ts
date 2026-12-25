@@ -1,10 +1,10 @@
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileHash } from '../desktop/installer';
-import { validatePublicationArchive } from '../server/isolated-archive';
+import { allowIsolatedArchiveRead, createPublicationStagingFolder, validatePublicationArchive } from '../server/isolated-archive';
 import { idSchema, safeFilename } from '../shared/schema';
 import { scanMalware } from '../server/malware';
 import { HubError } from '../shared/schema';
@@ -46,16 +46,17 @@ async function run() {
   safeFilename(job.filename);
   const release = await api(`/releases/${job.releaseId}`);
   if (!release.draft || release.tag_name !== `upload-${uploadId}`) throw new Error('Only the new draft created for this upload can be changed.');
-  const folder = path.join(process.env.RUNNER_TEMP || '.publish', uploadId); await mkdir(folder, { recursive: true });
+  const folder = await createPublicationStagingFolder();
   const file = path.join(folder, job.filename); let bytes = 0;
   for (let n = 0; n < job.parts.length; n++) {
     const part = job.parts[n]; if (part.part_index !== n || !/^\d+$/.test(part.asset_id)) throw new Error('The upload parts are incomplete.');
     const partFile = path.join(folder, `part-${n}`);
-    await pipeline(Readable.fromWeb(await download(part.asset_id,part.size) as any), createWriteStream(partFile, { flags: 'wx' }));
+    await pipeline(Readable.fromWeb(await download(part.asset_id,part.size) as any), createWriteStream(partFile, { flags: 'wx', mode: 0o600 }));
     if ((await stat(partFile)).size !== part.size || await fileHash(partFile) !== part.sha256) throw new Error('An upload part failed checksum verification.');
-    await pipeline(createReadStream(partFile), createWriteStream(file, { flags: n ? 'a' : 'wx' })); bytes += part.size;
+    await pipeline(createReadStream(partFile), createWriteStream(file, { flags: n ? 'a' : 'wx', mode: 0o600 })); bytes += part.size;
   }
   if (bytes !== job.size || await fileHash(file) !== job.sha256) throw new Error('The assembled ZIP failed checksum verification.');
+  await allowIsolatedArchiveRead(folder,file);
   await validatePublicationArchive(file);
   await scanMalware(file);
   const result = await fetch(`https://uploads.github.com/repos/${repository}/releases/${job.releaseId}/assets?name=${encodeURIComponent(job.filename)}&label=${encodeURIComponent(job.filename)}`, { method: 'POST', headers: { ...authHeaders, 'content-type': 'application/zip', 'content-length': String(bytes) }, body: createReadStream(file), duplex: 'half', signal: AbortSignal.timeout(600000) } as any);
